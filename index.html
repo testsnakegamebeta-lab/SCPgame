@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>SCP: Containment Breach — Alpha Test</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: radial-gradient(circle at center, #0a0f1e 0%, #03050a 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', 'Fira Code', monospace;
+            padding: 20px;
+        }
+
+        /* Основной контейнер игры */
+        .game-container {
+            max-width: 1200px;
+            width: 100%;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(3px);
+            border-radius: 32px;
+            border: 1px solid rgba(80, 180, 80, 0.4);
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.2);
+            padding: 20px;
+            transition: all 0.2s;
+        }
+
+        /* Шапка — статус безопасности */
+        .security-header {
+            background: #0b0e14;
+            border-radius: 20px;
+            padding: 12px 20px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            border-left: 8px solid #3eff9e;
+            font-weight: bold;
+            text-shadow: 0 0 5px #1eff00;
+        }
+
+        .site-id {
+            color: #8affc1;
+            letter-spacing: 2px;
+        }
+
+        .alert-level {
+            color: #ff5e5e;
+            background: #2a0f0f;
+            padding: 5px 12px;
+            border-radius: 40px;
+            font-size: 0.9rem;
+            animation: pulseRed 1.2s infinite;
+        }
+
+        @keyframes pulseRed {
+            0% { opacity: 0.6; text-shadow: 0 0 0px red; }
+            100% { opacity: 1; text-shadow: 0 0 6px #ff4444; }
+        }
+
+        /* игровой экран (canvas + overlay) */
+        .game-screen {
+            position: relative;
+            background: #000000aa;
+            border-radius: 24px;
+            overflow: hidden;
+            border: 1px solid #2a5f3a;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 20px black;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            background: #010005;
+            cursor: crosshair;
+        }
+
+        /* HUD поверх canvas */
+        .stats-panel {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            right: 15px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            border-radius: 20px;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 15px;
+            font-family: monospace;
+            font-weight: bold;
+            border-top: 1px solid #2eff9e;
+            pointer-events: none;
+        }
+
+        .stat {
+            color: #c0ffc0;
+            font-size: 1.2rem;
+        }
+
+        .stat span {
+            color: #ffd966;
+            font-size: 1.3rem;
+        }
+
+        /* панель действий */
+        .action-bar {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .scp-btn {
+            background: #11151f;
+            border: 1.5px solid #3c9e6d;
+            color: #b3ffcf;
+            padding: 10px 24px;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            font-size: 1rem;
+            border-radius: 60px;
+            cursor: pointer;
+            transition: 0.1s linear;
+            box-shadow: 0 2px 6px black;
+        }
+
+        .scp-btn:hover {
+            background: #1f3a2a;
+            border-color: #6effb0;
+            color: white;
+            transform: scale(0.97);
+            box-shadow: 0 0 10px #3eff9e;
+        }
+
+        .scp-btn:active {
+            background: #0a2a1a;
+        }
+
+        .danger-btn {
+            border-color: #cf5a5a;
+            color: #ffaeae;
+        }
+
+        .danger-btn:hover {
+            background: #3e1c1c;
+            border-color: #ff7777;
+        }
+
+        /* лог событий */
+        .event-log {
+            background: #03060cee;
+            border-radius: 18px;
+            padding: 12px;
+            height: 150px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+            font-family: monospace;
+            border: 1px solid #2b6e46;
+            margin-top: 8px;
+        }
+
+        .log-entry {
+            border-bottom: 1px solid #2c5a3e;
+            padding: 5px 8px;
+            color: #aaffdd;
+        }
+
+        .log-time {
+            color: #80ff80;
+            margin-right: 12px;
+        }
+
+        /* Версия / Альфа */
+        .alpha-badge {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 0.7rem;
+            color: #5f8b6f;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #111;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #2c9c5e;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="security-header">
+        <div class="site-id">[ ФОНД SCP ] ██-███ ██| ЗОНА 19</div>
+        <div class="alert-level">⚠️ УРОВЕНЬ УГРОЗЫ: KETER ⚠️</div>
+    </div>
+
+    <div class="game-screen">
+        <canvas id="gameCanvas" width="1000" height="500" style="width:100%; height:auto; aspect-ratio:1000/500"></canvas>
+        <div class="stats-panel">
+            <div class="stat">❤️ ЗДОРОВЬЕ: <span id="healthValue">100</span>%</div>
+            <div class="stat">🔋 СТАБИЛЬНОСТЬ: <span id="stabilityValue">85</span>%</div>
+            <div class="stat">👁️ SCP-173 ДЕТЕКЦИЯ: <span id="scpAlert">⚠️ АКТИВНА</span></div>
+        </div>
+    </div>
+
+    <div class="action-bar">
+        <button class="scp-btn" id="blinkBtn">👁️ МОРГНУТЬ (осмотреться)</button>
+        <button class="scp-btn" id="scanBtn">📡 СКАНИРОВАТЬ ЗОНУ</button>
+        <button class="scp-btn danger-btn" id="containBtn">🔒 ПОПЫТКА СДЕРЖАНИЯ</button>
+        <button class="scp-btn" id="restartBtn">🔄 ПЕРЕЗАПУСК ЛОКАЦИИ</button>
+    </div>
+
+    <div class="event-log" id="eventLog">
+        <div class="log-entry"><span class="log-time">[СИСТЕМА]</span> ➜ Инициализация Alpha-версии: SCP: Перехват</div>
+        <div class="log-entry"><span class="log-time">[ИГРОК]</span> ➜ Вы в Зоне содержания. SCP-173 активен.</div>
+        <div class="log-entry"><span class="log-time">[ПРЕДУПРЕЖДЕНИЕ]</span> ➜ Не отводите взгляд слишком долго...</div>
+    </div>
+    <div class="alpha-badge">⚠️ ALPHA 0.2.1 — тестовая сборка для GitHub | SCP Foundation Roleplay ⚠️</div>
+</div>
+
+<script>
+    (function(){
+        // ---------- ИГРОВОЙ ДВИЖОК (альфа-механики) ----------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Размеры canvas (фикс. соотношение)
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const width = container.clientWidth;
+            canvas.width = 1000;
+            canvas.height = 500;
+            // рисуем после каждого изменения
+            drawGame();
+        }
+        window.addEventListener('resize', () => { resizeCanvas(); drawGame(); });
+        
+        // --- Игровые переменные ---
+        let health = 100;
+        let stability = 85;       // влияние на внимательность
+        let scpThreat = 0;        // 0-100, чем выше, тем ближе SCP
+        let blinkCooldown = false;
+        let scanCooldown = false;
+        let containCooldown = false;
+        
+        let gameActive = true;
+        let threatInterval = null;
+        
+        // Элементы UI
+        const healthSpan = document.getElementById('healthValue');
+        const stabilitySpan = document.getElementById('stabilityValue');
+        const scpAlertSpan = document.getElementById('scpAlert');
+        const logDiv = document.getElementById('eventLog');
+        
+        // Функция добавления сообщения в лог
+        function addLog(message, type = "info") {
+            const logEntry = document.createElement('div');
+            logEntry.className = 'log-entry';
+            const time = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+            let prefix = "[СИСТЕМА]";
+            if(type === "player") prefix = "[ИГРОК]";
+            if(type === "danger") prefix = "[⚠️ ОПАСНОСТЬ]";
+            if(type === "combat") prefix = "[БОЕВОЙ]";
+            logEntry.innerHTML = `<span class="log-time">${prefix}</span> ➜ ${message}`;
+            logDiv.appendChild(logEntry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+            // ограничим лог 40 сообщениями
+            while(logDiv.children.length > 40) logDiv.removeChild(logDiv.firstChild);
+        }
+        
+        // Обновление показателей UI
+        function updateUI() {
+            healthSpan.innerText = Math.floor(health);
+            stabilitySpan.innerText = Math.floor(stability);
+            if(scpThreat > 65) scpAlertSpan.innerText = "⚠️ SCP-173 РЯДОМ!";
+            else if(scpThreat > 30) scpAlertSpan.innerText = "❗ ДВИЖЕНИЕ В ТЕНИ";
+            else scpAlertSpan.innerText = "🟢 СТАБИЛЬНО";
+            if(scpThreat > 85) scpAlertSpan.style.color = "#ff7777";
+            else scpAlertSpan.style.color = "#ffd966";
+        }
+        
+        // Проверка смерти / конец игры
+        function checkGameOver() {
+            if(health <= 0 && gameActive) {
+                gameActive = false;
+                if(threatInterval) clearInterval(threatInterval);
+                addLog("ИГРОК ЛИКВИДИРОВАН. SCP-173 нанёс смертельный урон. Запустите перезапуск.", "danger");
+                addLog("НАЖМИТЕ [ПЕРЕЗАПУСК ЛОКАЦИИ], чтобы продолжить миссию.", "info");
+                drawGameOver();
+                return true;
+            }
+            if(stability <= 0 && gameActive) {
+                gameActive = false;
+                if(threatInterval) clearInterval(threatInterval);
+                addLog("ПСИХИЧЕСКАЯ СТАБИЛЬНОСТЬ НУЛЬ — паника берёт верх. SCP-173 атакует.", "danger");
+                drawGameOver();
+                return true;
+            }
+            return false;
+        }
+        
+        // Эффект атаки SCP-173
+        function scpAttack() {
+            if(!gameActive) return;
+            let damage = 25 + Math.floor(Math.random() * 30);
+            health -= damage;
+            stability -= 12;
+            addLog(`SCP-173 атакует! -${damage} здоровья, -12 стабильности.`, "danger");
+            if(health < 0) health = 0;
+            if(stability < 0) stability = 0;
+            updateUI();
+            drawGame();
+            checkGameOver();
+            if(gameActive) triggerRedFlash();
+        }
+        
+        // Эффект моргания (снижение угрозы, но трата стабильности)
+        function performBlink() {
+            if(!gameActive) { addLog("Игра окончена. Перезапустите сессию.", "info"); return; }
+            if(blinkCooldown) { addLog("Моргание на восстановлении... концентрация!", "info"); return; }
+            
+            let reduction = 25 + Math.floor(Math.random() * 30);
+            scpThreat = Math.max(0, scpThreat - reduction);
+            // моргание слегка снижает стабильность (усталость)
+            let staminaCost = 5 + Math.floor(Math.random() * 8);
+            stability = Math.max(0, stability - staminaCost);
+            
+            addLog(`Вы моргнули и осмотрелись. Угроза SCP снижена на ${reduction}. -${staminaCost} стабильности.`, "player");
+            updateUI();
+            drawGame();
+            checkGameOver();
+            
+            blinkCooldown = true;
+            setTimeout(() => { blinkCooldown = false; addLog("Моргание снова доступно.", "info"); }, 1800);
+        }
+        
+        // Сканирование — выявление аномалии, временное подавление угрозы
+        function performScan() {
+            if(!gameActive) { addLog("Неактивно. Перезапустите игру.", "info"); return; }
+            if(scanCooldown) { addLog("Сканер перегревается. Подождите.", "info"); return; }
+            let scanEffect = 35 + Math.floor(Math.random() * 25);
+            scpThreat = Math.max(0, scpThreat - scanEffect);
+            // удачное сканирование восстанавливает немного стабильности
+            let moraleBoost = 8;
+            stability = Math.min(100, stability + moraleBoost);
+            addLog(`Сканер зафиксировал аномальную сигнатуру! Угроза -${scanEffect}. +${moraleBoost} стабильности.`, "combat");
+            updateUI();
+            drawGame();
+            checkGameOver();
+            
+            scanCooldown = true;
+            setTimeout(() => { scanCooldown = false; addLog("Система сканирования готова.", "info"); }, 2200);
+        }
+        
+        // Попытка сдержать — рискованный манёвр
+        function performContain() {
+            if(!gameActive) { addLog("Сначала перезапустите протокол.", "info"); return; }
+            if(containCooldown) { addLog("Устройство сдерживания перезаряжается!", "info"); return; }
+            let successRoll = Math.random();
+            if(successRoll > 0.55) {
+                let threatReduce = 55 + Math.floor(Math.random() * 30);
+                scpThreat = Math.max(0, scpThreat - threatReduce);
+                addLog(`✅ УСПЕШНОЕ СДЕРЖИВАНИЕ! Угроза падает на ${threatReduce}.`, "combat");
+                stability += 15;
+                if(stability > 100) stability = 100;
+            } else {
+                let backlash = 30 + Math.floor(Math.random() * 30);
+                health -= backlash;
+                stability -= 20;
+                addLog(`❌ СБОЙ СДЕРЖАНИЯ! SCP контратакует! -${backlash} здоровья, -20 стабильности.`, "danger");
+                if(health <= 0) health = 0;
+                if(stability < 0) stability = 0;
+                updateUI();
+                drawGame();
+                if(checkGameOver()) return;
+                triggerRedFlash();
+            }
+            updateUI();
+            drawGame();
+            containCooldown = true;
+            setTimeout(() => { containCooldown = false; addLog("Система Containment готова к следующей попытке.", "info"); }, 3000);
+        }
+        
+        // Эффект красной вспышки (анимация)
+        function triggerRedFlash() {
+            if(!canvas) return;
+            const originalBg = ctx.fillStyle;
+            ctx.fillStyle = "#ff000077";
+            ctx.fillRect(0,0, canvas.width, canvas.height);
+            setTimeout(() => { if(gameActive) drawGame(); else drawGameOver(); }, 100);
+        }
+        
+        // Рисование игрового мира (стилизованная графика)
+        function drawGame() {
+            if(!ctx) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Градиентный фон (подвал зоны)
+            let grad = ctx.createLinearGradient(0,0,0,canvas.height);
+            grad.addColorStop(0, "#0f1a1f");
+            grad.addColorStop(1, "#010101");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            
+            // рисуем лампы и атмосферу
+            ctx.shadowBlur = 0;
+            for(let i=0;i<12;i++) {
+                ctx.beginPath();
+                ctx.arc(70 + i*90, 60, 12, 0, Math.PI*2);
+                ctx.fillStyle = "#3e6b47";
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(70 + i*90, 60, 6, 0, Math.PI*2);
+                ctx.fillStyle = `rgba(210, 255, 100, ${0.3+Math.sin(Date.now()*0.003+i)*0.2})`;
+                ctx.fill();
+            }
+            
+            // Рисуем "SCP-173" если угроза высока
+            if(scpThreat > 45) {
+                ctx.font = "bold 34m monospace";
+                ctx.shadowColor = "#0f0";
+                ctx.fillStyle = "#aaffaa";
+                ctx.shadowBlur = 12;
+                ctx.fillText("⚠️ SCP-173 НАБЛЮДАЕТ ⚠️", canvas.width/2-200, 120);
+                ctx.shadowBlur = 0;
+                // статичный силуэт
+                ctx.fillStyle = "#3a2a2a";
+                ctx.fillRect(canvas.width-130, canvas.height-150, 60, 120);
+                ctx.fillStyle = "#8b0000";
+                ctx.fillRect(canvas.width-110, canvas.height-180, 20, 35);
+            } else {
+                ctx.font = "italic 16px monospace";
+                ctx.fillStyle = "#5f9e7a";
+                ctx.fillText("Зона мониторинга активна", 30, 430);
+            }
+            
+            // Индикатор угрозы в виде шкалы
+            ctx.fillStyle = "#2e2b26";
+            ctx.fillRect(40, 460, 300, 18);
+            let threatColor = scpThreat > 70 ? "#e34d4d" : (scpThreat > 30 ? "#f0b27a" : "#5bdb6e");
+            ctx.fillStyle = threatColor;
+            ctx.fillRect(40, 460, (scpThreat/100)*300, 18);
+            ctx.fillStyle = "#dddddd";
+            ctx.font = "bold 12px monospace";
+            ctx.fillText(`УРОВЕНЬ НАРУШЕНИЯ: ${Math.floor(scpThreat)}%`, 45, 456);
+            
+            // Детализация
+            ctx.fillStyle = "#546e7a";
+            ctx.font = "10px monospace";
+            ctx.fillText("> СИСТЕМА АЛЬФА v0.2 <", canvas.width-150, 30);
+        }
+        
+        function drawGameOver() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.fillStyle = "#1a0000";
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.fillStyle = "#ff6666";
+            ctx.font = "26px monospace";
+            ctx.fillText("СБОР БЕЗОПАСНОСТИ НАРУШЕН", canvas.width/2-220, canvas.height/2-50);
+            ctx.font = "16px monospace";
+            ctx.fillStyle = "#aa5555";
+            ctx.fillText("Смерть классифицирована. Перезапустите протокол", canvas.width/2-230, canvas.height/2+20);
+        }
+        
+        // Перезапуск игры
+        function restartGame() {
+            // сброс всех параметров
+            health = 100;
+            stability = 85;
+            scpThreat = 30 + Math.floor(Math.random() * 25); // начальная угроза
+            gameActive = true;
+            blinkCooldown = false;
+            scanCooldown = false;
+            containCooldown = false;
+            if(threatInterval) clearInterval(threatInterval);
+            
+            // Интервал нарастания угрозы
+            threatInterval = setInterval(() => {
+                if(!gameActive) return;
+                let increase = 4 + Math.floor(Math.random() * 11);
+                scpThreat = Math.min(100, scpThreat + increase);
+                if(scpThreat >= 95 && gameActive) {
+                    addLog("SCP-173 прорывает защиту! Необходимо немедленно моргнуть или сканировать!", "danger");
+                }
+                // при переполнении угрозы (>99) атакуем если не сбили
+                if(scpThreat >= 100 && gameActive) {
+                    scpAttack();
+                    scpThreat = Math.max(40, scpThreat - 20);
+                }
+                updateUI();
+                drawGame();
+                checkGameOver();
+            }, 2800);
+            
+            updateUI();
+            drawGame();
+            // очистим лог но оставим важное
+            while(logDiv.children.length > 3) logDiv.removeChild(logDiv.lastChild);
+            addLog("СБРОС ЛОКАЦИИ. Аварийные протоколы активированы.", "info");
+            addLog("Ваша задача: удерживать угрозу SCP-173, используя МОРГАНИЕ и СКАНИРОВАНИЕ.", "player");
+            addLog("Остерегайтесь потери стабильности!", "danger");
+        }
+        
+        // Назначение кнопок
+        document.getElementById('blinkBtn').addEventListener('click', performBlink);
+        document.getElementById('scanBtn').addEventListener('click', performScan);
+        document.getElementById('containBtn').addEventListener('click', performContain);
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            if(threatInterval) clearInterval(threatInterval);
+            restartGame();
+        });
+        
+        // Инициализация
+        function init() {
+            resizeCanvas();
+            restartGame();
+        }
+        
+        init();
+    })();
+</script>
+</body>
+</html>
